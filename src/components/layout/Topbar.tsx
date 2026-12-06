@@ -25,11 +25,11 @@ export default function Topbar({ onMenu }: { onMenu: () => void }) {
             Ctrl + K
           </span>
         </div>
-        <div className="h-6 w-px bg-outline-variant/30 hidden lg:block" />
+        <div className="h-6 w-px bg-outline-variant/30 hidden min-[1400px]:block" />
 
         {/* School / campus / session selectors */}
-        <div className="hidden lg:flex items-center gap-3">
-          <div className="flex items-center gap-1.5 bg-surface px-2.5 py-1 rounded-lg border border-outline-variant/30">
+        <div className="hidden min-[1400px]:flex items-center gap-3 shrink-0">
+          <div className="hidden min-[1700px]:flex items-center gap-1.5 bg-surface px-2.5 py-1 rounded-lg border border-outline-variant/30">
             <Icon name="apartment" className="text-[16px] text-tertiary" />
             <span className="font-label-md text-label-md text-on-surface truncate max-w-[190px]">{school.systemName}</span>
             <Icon name="expand_more" className="text-[16px] text-outline" />
@@ -41,7 +41,7 @@ export default function Topbar({ onMenu }: { onMenu: () => void }) {
           </div>
           <div className="flex items-center gap-1.5 bg-surface-container-low px-2.5 py-1 rounded-lg border border-outline-variant/30">
             <Icon name="event_repeat" className="text-[16px] text-secondary" />
-            <span className="font-label-md text-label-md text-secondary font-semibold">
+            <span className="font-label-md text-label-md text-secondary font-semibold whitespace-nowrap">
               Session {school.session} (Active)
             </span>
             <Icon name="expand_more" className="text-[16px] text-outline" />
