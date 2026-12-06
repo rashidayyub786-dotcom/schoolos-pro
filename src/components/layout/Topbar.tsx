@@ -80,7 +80,7 @@ export default function Topbar({ onMenu }: { onMenu: () => void }) {
             </span>
             <span className="font-body-sm text-body-sm text-on-surface-variant leading-none">{shownRole}</span>
           </div>
-          {isLive ? (
+          {true ? (
             <button type="button" onClick={logout} aria-label="Sign out" className="text-outline hover:text-on-surface"><Icon name="logout" className="text-[18px]" /></button>
           ) : (
             <Icon name="expand_more" className="text-[18px] text-outline group-hover:text-on-surface transition-colors" />

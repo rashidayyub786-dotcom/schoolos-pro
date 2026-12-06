@@ -25,12 +25,18 @@ function loadSaved(): { user: SessionUser; token: string } | null {
 const demoUser: SessionUser = { username: 'demo', name: currentUser.name, role: 'principal', campus: 'All' };
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const saved = isLive ? loadSaved() : null;
-  const [user, setUser] = useState<SessionUser | null>(isLive ? saved?.user ?? null : demoUser);
+  const saved = loadSaved();
+  const [user, setUser] = useState<SessionUser | null>(saved?.user ?? null);
   const [token, setToken] = useState<string | undefined>(saved?.token);
   const [mustChangePin, setMustChange] = useState(false);
 
   const login = useCallback(async (username: string, pin: string) => {
+    if (!isLive) {
+      if (!username.trim() || !pin.trim()) throw new Error('Demo mode: type any user name and PIN');
+      sessionStorage.setItem(KEY, JSON.stringify({ user: demoUser, token: '' }));
+      setUser(demoUser);
+      return;
+    }
     const res = await call<{ ok: boolean; token: string; user: SessionUser; mustChangePin: boolean }>('login', { username, pin });
     sessionStorage.setItem(KEY, JSON.stringify({ user: res.user, token: res.token }));
     setToken(res.token);

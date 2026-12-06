@@ -1,6 +1,7 @@
 // School identity. Change the text here and it updates everywhere in the app.
 export const school = {
   productName: 'SchoolOS Pro',
+  shortName: 'ATSS',
   version: 'Enterprise v3.4',
   systemName: 'Al-Tarbiyyah School System',
   campusName: 'Main Campus',
