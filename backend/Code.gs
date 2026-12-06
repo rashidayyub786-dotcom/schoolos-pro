@@ -3,6 +3,8 @@
  *
  * Sheet tabs it expects:
  *   Users      username | name | role | campus | pinHash | setupCode | active
+ *   Students   studentId | name | fatherName | phone | dob | gender | className | section | campus | admissionDate | address | bform | status | remarks | updatedBy | updatedAt
+ *   Photos     studentId | photo (small JPEG as text)
  *   Admissions admissionId | name | parent | className | classNote | group | campus | enrolledOn | feeState | state | createdBy | createdAt
  *
  * Security:
@@ -15,6 +17,8 @@
 
 var TABLES = {
   Users: ['username', 'name', 'role', 'campus', 'pinHash', 'setupCode', 'active'],
+  Students: ['studentId', 'name', 'fatherName', 'phone', 'dob', 'gender', 'className', 'section', 'campus', 'admissionDate', 'address', 'bform', 'status', 'remarks', 'updatedBy', 'updatedAt'],
+  Photos: ['studentId', 'photo'],
   Admissions: ['admissionId', 'name', 'parent', 'className', 'classNote', 'group', 'campus', 'enrolledOn', 'feeState', 'state', 'createdBy', 'createdAt'],
 };
 var ADMISSION_ROLES = ['principal', 'admin'];
@@ -35,6 +39,11 @@ function doPost(e) {
       case 'changePin': return json_(changePin_(req));
       case 'listAdmissions': return json_(listAdmissions_(req));
       case 'addAdmission': return json_(addAdmission_(req));
+      case 'listStudents': return json_(listStudents_(req));
+      case 'getPhotos': return json_(getPhotos_(req));
+      case 'saveStudent': return json_(saveStudent_(req));
+      case 'bulkAddStudents': return json_(bulkAddStudents_(req));
+      case 'savePhotos': return json_(savePhotos_(req));
       default: return json_({ ok: false, error: 'Unknown action' });
     }
   } catch (err) {
@@ -206,6 +215,160 @@ function addAdmission_(req) {
     };
     sh.appendRow(TABLES.Admissions.map(function (k) { return record[k]; }));
     return { ok: true, row: record };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ---------- students ---------- */
+
+var STUDENT_FIELDS = { name: 80, fatherName: 80, phone: 20, dob: 12, gender: 10, className: 40, section: 10, campus: 40, admissionDate: 12, address: 160, bform: 20, status: 10, remarks: 160 };
+
+function studentRoleCheck_(me) {
+  if (ADMISSION_ROLES.indexOf(me.role) < 0) throw new Error('Not allowed');
+}
+
+function nextStudentNumber_(rows) {
+  var max = 0;
+  rows.forEach(function (r) {
+    var m = /^GR-(\d+)$/.exec(String(r.studentId));
+    if (m) max = Math.max(max, Number(m[1]));
+  });
+  return max;
+}
+
+function cleanStudent_(input, me) {
+  var out = {};
+  Object.keys(STUDENT_FIELDS).forEach(function (k) { out[k] = clean_(input[k], STUDENT_FIELDS[k]); });
+  if (!out.name || !out.className || !out.campus) throw new Error('Name, class and campus are required');
+  if (!canSee_(me, out.campus)) throw new Error('You can only manage students of your own campus');
+  out.status = out.status === 'left' ? 'left' : 'active';
+  return out;
+}
+
+function writeText_(sh, row, values) {
+  var range = sh.getRange(row, 1, 1, values.length);
+  range.setNumberFormat('@'); // keep phone numbers and dates as plain text
+  range.setValues([values]);
+}
+
+function listStudents_(req) {
+  var me = sessionUser_(req.token);
+  studentRoleCheck_(me);
+  var withPhoto = {};
+  readAll_('Photos').forEach(function (p) { withPhoto[p.studentId] = true; });
+  var rows = readAll_('Students').filter(function (r) { return canSee_(me, r.campus); }).map(function (r) {
+    var o = {};
+    TABLES.Students.forEach(function (k) { o[k] = r[k] === '' || r[k] == null ? '' : String(r[k]); });
+    o.hasPhoto = !!withPhoto[r.studentId];
+    return o;
+  });
+  return { ok: true, rows: rows };
+}
+
+function getPhotos_(req) {
+  var me = sessionUser_(req.token);
+  studentRoleCheck_(me);
+  var want = {};
+  (req.ids || []).slice(0, 60).forEach(function (id) { want[String(id)] = true; });
+  var allowed = {};
+  readAll_('Students').forEach(function (r) { if (canSee_(me, r.campus)) allowed[r.studentId] = true; });
+  var out = {};
+  readAll_('Photos').forEach(function (p) { if (want[p.studentId] && allowed[p.studentId]) out[p.studentId] = p.photo; });
+  return { ok: true, photos: out };
+}
+
+function putPhoto_(photoSheet, photoRows, studentId, photo) {
+  if (!/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(photo) || photo.length > 45000) throw new Error('Photo is not valid or too big');
+  var found = null;
+  photoRows.forEach(function (p) { if (String(p.studentId) === studentId) found = p; });
+  if (found) { photoSheet.getRange(found._row, 2).setValue(photo); }
+  else { photoSheet.appendRow([studentId, photo]); photoRows.push({ studentId: studentId, _row: photoSheet.getLastRow() }); }
+}
+
+function saveStudent_(req) {
+  var me = sessionUser_(req.token);
+  studentRoleCheck_(me);
+  var data = cleanStudent_(req.student || {}, me);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var sh = sheet_('Students');
+    var rows = readAll_('Students');
+    var id = clean_((req.student || {}).studentId, 20);
+    var existing = null;
+    rows.forEach(function (r) { if (id && String(r.studentId) === id) existing = r; });
+    if (existing && !canSee_(me, existing.campus)) throw new Error('Not allowed');
+    if (!existing) id = 'GR-' + ('0000' + (nextStudentNumber_(rows) + 1)).slice(-4);
+    if (!existing && !data.admissionDate) data.admissionDate = Utilities.formatDate(new Date(), 'Asia/Karachi', 'yyyy-MM-dd');
+    if (existing && !data.admissionDate) data.admissionDate = String(existing.admissionDate);
+    var rec = { studentId: id };
+    Object.keys(data).forEach(function (k) { rec[k] = data[k]; });
+    rec.updatedBy = me.username;
+    rec.updatedAt = new Date().toISOString();
+    var values = TABLES.Students.map(function (k) { return rec[k]; });
+    writeText_(sh, existing ? existing._row : sh.getLastRow() + 1, values);
+    if (req.photo) putPhoto_(sheet_('Photos'), readAll_('Photos'), id, String(req.photo));
+    return { ok: true, student: rec };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function bulkAddStudents_(req) {
+  var me = sessionUser_(req.token);
+  studentRoleCheck_(me);
+  var list = (req.rows || []).slice(0, 150);
+  if (!list.length) throw new Error('No students sent');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var sh = sheet_('Students');
+    var rows = readAll_('Students');
+    var n = nextStudentNumber_(rows);
+    var today = Utilities.formatDate(new Date(), 'Asia/Karachi', 'yyyy-MM-dd');
+    var made = list.map(function (input) {
+      var data = cleanStudent_(input, me);
+      var id = clean_(input.studentId, 20);
+      var dup = id && rows.some(function (r) { return String(r.studentId) === id; });
+      if (!id || dup) { n++; id = 'GR-' + ('0000' + n).slice(-4); }
+      if (!data.admissionDate) data.admissionDate = today;
+      var rec = { studentId: id };
+      Object.keys(data).forEach(function (k) { rec[k] = data[k]; });
+      rec.updatedBy = me.username;
+      rec.updatedAt = new Date().toISOString();
+      rows.push({ studentId: id });
+      return rec;
+    });
+    var start = sh.getLastRow() + 1;
+    var range = sh.getRange(start, 1, made.length, TABLES.Students.length);
+    range.setNumberFormat('@');
+    range.setValues(made.map(function (rec) { return TABLES.Students.map(function (k) { return rec[k]; }); }));
+    return { ok: true, students: made };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function savePhotos_(req) {
+  var me = sessionUser_(req.token);
+  studentRoleCheck_(me);
+  var items = (req.items || []).slice(0, 25);
+  var allowed = {};
+  readAll_('Students').forEach(function (r) { if (canSee_(me, r.campus)) allowed[String(r.studentId)] = true; });
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var ps = sheet_('Photos');
+    var photoRows = readAll_('Photos');
+    var saved = [];
+    items.forEach(function (it) {
+      var id = String(it.studentId);
+      if (!allowed[id]) return;
+      putPhoto_(ps, photoRows, id, String(it.photo));
+      saved.push(id);
+    });
+    return { ok: true, saved: saved };
   } finally {
     lock.releaseLock();
   }
