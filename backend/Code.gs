@@ -48,6 +48,11 @@ function doPost(e) {
       case 'saveStudent': return json_(saveStudent_(req));
       case 'bulkAddStudents': return json_(bulkAddStudents_(req));
       case 'savePhotos': return json_(savePhotos_(req));
+      case 'tableList': return json_(tableList_(req));
+      case 'tableSave': return json_(tableSave_(req));
+      case 'tableDelete': return json_(tableDelete_(req));
+      case 'listUsers': return json_(listUsers_(req));
+      case 'saveUser': return json_(saveUser_(req));
       case 'listStaff': return json_(listStaff_(req));
       case 'saveStaff': return json_(saveStaff_(req));
       case 'listAttendance': return json_(listAttendance_(req));
@@ -497,4 +502,162 @@ function saveAttendance_(req) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ---------- generic tables (fees, exams, library, transport ...) ---------- */
+// Every table name here must also be listed in src/config/tables.ts.
+var GENERIC = {FeeStructure: 'FS', Concessions: 'CN', Vouchers: 'VC', Payments: 'PY', Exams: 'EX', Subjects: 'SB', Marks: 'MK', Timetable: 'TT', SalaryProfiles: 'SP', Payslips: 'PS', Leaves: 'LV', Books: 'BK', Loans: 'LN', Routes: 'RT', TransportAssign: 'TA', Notices: 'NT', Classes: 'CL', Syllabus: 'SY', Coverage: 'CV', Homework: 'HW', QBank: 'QB', Inventory: 'IN', StoreTx: 'TX', Visitors: 'VS'};
+
+function genericSheet_(name, cols) {
+  if (!GENERIC.hasOwnProperty(name)) throw new Error('Unknown table');
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(name);
+  var want = (cols || []).slice(0, 40).filter(function (c) { return /^[A-Za-z][A-Za-z0-9]{0,29}$/.test(c); });
+  if (!sh) {
+    if (!want.length) throw new Error('Table has no columns');
+    sh = ss.insertSheet(name);
+    sh.getRange(1, 1, 1, want.length).setValues([want]);
+    sh.setFrozenRows(1);
+    return sh;
+  }
+  var head = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(String);
+  var add = want.filter(function (c) { return head.indexOf(c) < 0; });
+  if (add.length) sh.getRange(1, head.length + 1, 1, add.length).setValues([add]);
+  return sh;
+}
+
+function genericRead_(sh) {
+  var values = sh.getDataRange().getValues();
+  var head = values[0].map(String);
+  var rows = [];
+  for (var r = 1; r < values.length; r++) {
+    var o = { _row: r + 1 };
+    for (var c = 0; c < head.length; c++) o[head[c]] = values[r][c] == null ? '' : String(values[r][c]);
+    rows.push(o);
+  }
+  return { head: head, rows: rows };
+}
+
+function genericVisible_(me, row) {
+  if (row.campus === undefined) return true;
+  return String(row.campus) === 'All' || canSee_(me, row.campus);
+}
+
+function tableList_(req) {
+  var me = sessionUser_(req.token);
+  studentRoleCheck_(me);
+  var sh = genericSheet_(String(req.table), req.cols);
+  var data = genericRead_(sh);
+  var where = req.where || {};
+  var out = data.rows.filter(function (r) {
+    if (!genericVisible_(me, r)) return false;
+    for (var k in where) if (where.hasOwnProperty(k) && String(r[k]) !== String(where[k])) return false;
+    return true;
+  }).slice(0, 5000).map(function (r) { delete r._row; return r; });
+  return { ok: true, rows: out };
+}
+
+function tableSave_(req) {
+  var me = sessionUser_(req.token);
+  studentRoleCheck_(me);
+  var name = String(req.table);
+  var list = (req.rows || []).slice(0, 200);
+  if (!list.length) throw new Error('Nothing to save');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = genericSheet_(name, req.cols);
+    var data = genericRead_(sh);
+    var head = data.head, idCol = head[0], prefix = GENERIC[name];
+    var index = {}, n = 0;
+    data.rows.forEach(function (r) {
+      index[r[idCol]] = r;
+      var m = new RegExp('^' + prefix + '-(\\d+)$').exec(r[idCol]);
+      if (m) n = Math.max(n, Number(m[1]));
+    });
+    var now = new Date().toISOString();
+    var appends = [], result = [];
+    list.forEach(function (input) {
+      var rec = {};
+      var id = clean_(input[idCol], 80);
+      if (id && !/^[A-Za-z0-9:_|\- .]{1,80}$/.test(id)) throw new Error('Bad id');
+      var old = id ? index[id] : null;
+      head.forEach(function (c) {
+        if (c === idCol) return;
+        if (input.hasOwnProperty(c)) rec[c] = clean_(input[c], c === 'body' || c === 'details' || c === 'question' || c === 'answer' ? 2000 : 300);
+        else rec[c] = old ? String(old[c]) : '';
+      });
+      if (rec.campus !== undefined && rec.campus !== '') {
+        var ok = rec.campus === 'All' ? (me.role === 'principal' || String(me.campus).toLowerCase() === 'all') : canSee_(me, rec.campus);
+        if (!ok) throw new Error('You can only manage data of your own campus');
+      }
+      if (old && !genericVisible_(me, old)) throw new Error('Not allowed');
+      if (!id) { n++; id = prefix + '-' + ('0000' + n).slice(-4); }
+      rec[idCol] = id;
+      if (head.indexOf('updatedBy') >= 0) { rec.updatedBy = me.username; rec.updatedAt = now; }
+      var values = head.map(function (c) { return rec[c] === undefined ? '' : rec[c]; });
+      if (old) writeText_(sh, old._row, values); else { appends.push(values); index[id] = { _row: -1 }; }
+      result.push(rec);
+    });
+    if (appends.length) {
+      var start = Math.max(sh.getLastRow(), 1) + 1;
+      ensureRows_(sh, start + appends.length);
+      var range = sh.getRange(start, 1, appends.length, head.length);
+      range.setNumberFormat('@');
+      range.setValues(appends);
+    }
+    return { ok: true, rows: result };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function tableDelete_(req) {
+  var me = sessionUser_(req.token);
+  studentRoleCheck_(me);
+  var ids = (req.ids || []).slice(0, 100).map(String);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = genericSheet_(String(req.table), req.cols);
+    var data = genericRead_(sh);
+    var idCol = data.head[0];
+    var hit = data.rows.filter(function (r) { return ids.indexOf(r[idCol]) >= 0; });
+    hit.forEach(function (r) { if (!genericVisible_(me, r) || String(r.campus) === 'All' && me.role !== 'principal') throw new Error('Not allowed'); });
+    hit.sort(function (a, b) { return b._row - a._row; }).forEach(function (r) { sh.deleteRow(r._row); });
+    return { ok: true, deleted: hit.length };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ---------- user management (principal only) ---------- */
+
+function listUsers_(req) {
+  var me = sessionUser_(req.token);
+  if (me.role !== 'principal') throw new Error('Only the principal can manage users');
+  return { ok: true, rows: readAll_('Users').map(function (u) {
+    return { username: String(u.username), name: String(u.name), role: String(u.role), campus: String(u.campus), active: String(u.active), hasPin: !!u.pinHash, setupCode: u.pinHash ? '' : String(u.setupCode || '') };
+  }) };
+}
+
+function saveUser_(req) {
+  var me = sessionUser_(req.token);
+  if (me.role !== 'principal') throw new Error('Only the principal can manage users');
+  var u = req.user || {};
+  var username = clean_(u.username, 30).toLowerCase();
+  if (!/^[a-z0-9._]{3,30}$/.test(username)) throw new Error('User name: 3-30 letters or digits');
+  var role = u.role === 'principal' ? 'principal' : 'admin';
+  var campus = role === 'principal' ? 'All' : clean_(u.campus, 40);
+  if (!campus) throw new Error('Campus is required');
+  var sh = sheet_('Users');
+  var head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  var existing = null;
+  readAll_('Users').forEach(function (x) { if (String(x.username).toLowerCase() === username) existing = x; });
+  var code = String(Math.floor(100000 + Math.random() * 900000));
+  var reset = !!u.resetPin || !existing;
+  var rec = { username: username, name: clean_(u.name, 60) || username, role: role, campus: campus, pinHash: reset ? '' : String(existing.pinHash), setupCode: reset ? code : '', active: u.active === 'no' ? 'no' : 'yes' };
+  var values = head.map(function (c) { return rec[c] === undefined ? '' : rec[c]; });
+  writeText_(sh, existing ? existing._row : sh.getLastRow() + 1, values);
+  return { ok: true, username: username, setupCode: reset ? code : '' };
 }

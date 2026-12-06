@@ -5,7 +5,7 @@
 - Moving the old local project `D:\SchoolOS Pro\schoolos-app` into this repository, if it holds anything beyond the dashboard.
 
 ## Needs an account step
-- Supabase project (create at supabase.com, then share the project URL and the public anon key). Never share the service-role key.
+- Deploy the Apps Script backend once (docs/BACKEND-DEPLOY.md).
 
 ## Open decisions
 - Real logos of each campus (Girls, Boys, Montessori) if they differ from the school logo.

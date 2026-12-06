@@ -4,7 +4,7 @@ Each module starts from its own Stitch design. Work is done one module at a time
 
 | Phase | Work |
 |---|---|
-| 3 | Supabase project, tables with `campus_id` on every record, login, roles, row-level security |
+| 3 | Google Sheet backend, login, roles (done) |
 | 4 | Students, parents, admissions |
 | 5 | Teachers and staff, campuses, classes, timetable |
 | 6 | Student and teacher QR attendance |
