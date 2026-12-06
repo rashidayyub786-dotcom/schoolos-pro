@@ -5,6 +5,8 @@
  *   Users      username | name | role | campus | pinHash | setupCode | active
  *   Students   studentId | name | fatherName | phone | dob | gender | className | section | campus | admissionDate | address | bform | status | remarks | updatedBy | updatedAt
  *   Photos     studentId | photo (small JPEG as text)
+ *   Staff      staffId | name | designation | campus | phone | status | updatedBy | updatedAt
+ *   Attendance date | kind | personId | status | inTime | outTime | method | markedBy | updatedAt
  *   Admissions admissionId | name | parent | className | classNote | group | campus | enrolledOn | feeState | state | createdBy | createdAt
  *
  * Security:
@@ -19,6 +21,8 @@ var TABLES = {
   Users: ['username', 'name', 'role', 'campus', 'pinHash', 'setupCode', 'active'],
   Students: ['studentId', 'name', 'fatherName', 'phone', 'dob', 'gender', 'className', 'section', 'campus', 'admissionDate', 'address', 'bform', 'status', 'remarks', 'updatedBy', 'updatedAt'],
   Photos: ['studentId', 'photo'],
+  Staff: ['staffId', 'name', 'designation', 'campus', 'phone', 'status', 'updatedBy', 'updatedAt'],
+  Attendance: ['date', 'kind', 'personId', 'status', 'inTime', 'outTime', 'method', 'markedBy', 'updatedAt'],
   Admissions: ['admissionId', 'name', 'parent', 'className', 'classNote', 'group', 'campus', 'enrolledOn', 'feeState', 'state', 'createdBy', 'createdAt'],
 };
 var ADMISSION_ROLES = ['principal', 'admin'];
@@ -44,6 +48,10 @@ function doPost(e) {
       case 'saveStudent': return json_(saveStudent_(req));
       case 'bulkAddStudents': return json_(bulkAddStudents_(req));
       case 'savePhotos': return json_(savePhotos_(req));
+      case 'listStaff': return json_(listStaff_(req));
+      case 'saveStaff': return json_(saveStaff_(req));
+      case 'listAttendance': return json_(listAttendance_(req));
+      case 'saveAttendance': return json_(saveAttendance_(req));
       default: return json_({ ok: false, error: 'Unknown action' });
     }
   } catch (err) {
@@ -375,6 +383,116 @@ function savePhotos_(req) {
       putPhoto_(ps, photoRows, id, String(it.photo));
       saved.push(id);
     });
+    return { ok: true, saved: saved };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ---------- staff & attendance ---------- */
+
+function listStaff_(req) {
+  var me = sessionUser_(req.token);
+  studentRoleCheck_(me);
+  var rows = readAll_('Staff').filter(function (r) { return canSee_(me, r.campus); }).map(function (r) {
+    var o = {};
+    TABLES.Staff.forEach(function (k) { o[k] = r[k] == null ? '' : String(r[k]); });
+    return o;
+  });
+  return { ok: true, rows: rows };
+}
+
+function saveStaff_(req) {
+  var me = sessionUser_(req.token);
+  studentRoleCheck_(me);
+  var list = (req.staff || []).slice(0, 100);
+  if (!list.length) throw new Error('No staff sent');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var sh = sheet_('Staff');
+    var rows = readAll_('Staff');
+    var n = 0;
+    rows.forEach(function (r) {
+      var m = /^ST-(\d+)$/.exec(String(r.staffId));
+      if (m) n = Math.max(n, Number(m[1]));
+    });
+    var done = list.map(function (input) {
+      var name = clean_(input.name, 80), campus = clean_(input.campus, 40);
+      if (!name || !campus) throw new Error('Name and campus are required');
+      if (!canSee_(me, campus)) throw new Error('You can only manage staff of your own campus');
+      var id = clean_(input.staffId, 20), existing = null;
+      rows.forEach(function (r) { if (id && String(r.staffId) === id) existing = r; });
+      if (existing && !canSee_(me, existing.campus)) throw new Error('Not allowed');
+      if (!existing) { n++; id = 'ST-' + ('0000' + n).slice(-4); }
+      var rec = { staffId: id, name: name, designation: clean_(input.designation, 60), campus: campus, phone: clean_(input.phone, 20), status: input.status === 'left' ? 'left' : 'active', updatedBy: me.username, updatedAt: new Date().toISOString() };
+      var values = TABLES.Staff.map(function (k) { return rec[k]; });
+      var row = existing ? existing._row : sh.getLastRow() + 1;
+      writeText_(sh, row, values);
+      if (!existing) rows.push({ staffId: id, _row: row });
+      return rec;
+    });
+    return { ok: true, staff: done };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function listAttendance_(req) {
+  var me = sessionUser_(req.token);
+  studentRoleCheck_(me);
+  var kind = req.kind === 'staff' ? 'staff' : 'student';
+  var date = String(req.date || '');
+  var allowed = allowedPeople_(me, kind);
+  var out = readAll_('Attendance').filter(function (r) {
+    return String(r.date) === date && r.kind === kind && allowed[String(r.personId)];
+  }).map(function (r) {
+    return { personId: String(r.personId), status: String(r.status), inTime: String(r.inTime || ''), outTime: String(r.outTime || ''), method: String(r.method || '') };
+  });
+  return { ok: true, records: out };
+}
+
+function allowedPeople_(me, kind) {
+  var map = {};
+  if (kind === 'staff') readAll_('Staff').forEach(function (r) { if (canSee_(me, r.campus)) map[String(r.staffId)] = true; });
+  else readAll_('Students').forEach(function (r) { if (canSee_(me, r.campus)) map[String(r.studentId)] = true; });
+  return map;
+}
+
+function saveAttendance_(req) {
+  var me = sessionUser_(req.token);
+  studentRoleCheck_(me);
+  var kind = req.kind === 'staff' ? 'staff' : 'student';
+  var date = String(req.date || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Bad date');
+  var recs = (req.records || []).slice(0, 400);
+  var allowed = allowedPeople_(me, kind);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = sheet_('Attendance');
+    var last = sh.getLastRow();
+    var keys = last > 1 ? sh.getRange(2, 1, last - 1, 3).getValues() : [];
+    var index = {};
+    keys.forEach(function (k, i) { index[k[0] + '|' + k[1] + '|' + k[2]] = i + 2; });
+    var now = new Date().toISOString();
+    var appends = [];
+    var saved = 0;
+    recs.forEach(function (r) {
+      var id = String(r.personId);
+      if (!allowed[id] || ['P', 'A', 'L', 'LV'].indexOf(r.status) < 0) return;
+      var row = [date, kind, id, r.status, clean_(r.inTime, 8), clean_(r.outTime, 8), clean_(r.method, 10), me.username, now];
+      var at = index[date + '|' + kind + '|' + id];
+      if (at) writeText_(sh, at, row); else appends.push(row);
+      saved++;
+    });
+    if (appends.length) {
+      var start = Math.max(sh.getLastRow(), 1) + 1;
+      ensureRows_(sh, start + appends.length);
+      var range = sh.getRange(start, 1, appends.length, 9);
+      range.setNumberFormat('@');
+      range.setValues(appends);
+    }
     return { ok: true, saved: saved };
   } finally {
     lock.releaseLock();
