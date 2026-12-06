@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import Icon from '../ui/Icon';
-import { admissions, admissionsTotal } from '../../data/mockDashboard';
+import { useAdmissions } from '../../hooks/useAdmissions';
+import AddAdmissionModal from './AddAdmissionModal';
+import { isLive } from '../../lib/api';
 import { school } from '../../data/school';
 import type { AdmissionState, FeeState, StudentGroup } from '../../types/dashboard';
 
@@ -28,6 +30,8 @@ const th = 'py-2.5 px-space-md font-semibold';
 export default function AdmissionsTable() {
   const [query, setQuery] = useState('');
   const [filterIndex, setFilterIndex] = useState(0);
+  const [adding, setAdding] = useState(false);
+  const { rows: admissions, total: admissionsTotal, loading, error, add } = useAdmissions();
 
   const rows = useMemo(() => {
     const text = query.trim().toLowerCase();
@@ -37,10 +41,16 @@ export default function AdmissionsTable() {
       const matchesGroup = !groups || groups.includes(row.group);
       return matchesText && matchesGroup;
     });
-  }, [query, filterIndex]);
+  }, [query, filterIndex, admissions]);
 
   return (
     <div className="bg-surface-container-lowest rounded-xl shadow-sm overflow-hidden flex flex-col">
+      {adding && <AddAdmissionModal onClose={() => setAdding(false)} onSave={add} />}
+      {(loading || error || !isLive) && (
+        <p className="px-space-lg pt-space-sm font-body-sm text-body-sm text-on-surface-variant">
+          {error || (loading ? 'Loading from Google Sheet…' : 'Demo mode – sample data, not saved')}
+        </p>
+      )}
       <div className="p-space-lg flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
         <div>
           <h2 className="font-headline-sm text-headline-sm font-bold text-on-surface">Recent Admissions & Registrations</h2>
@@ -49,6 +59,7 @@ export default function AdmissionsTable() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button type="button" onClick={() => setAdding(true)} className="h-8 px-3 rounded-lg bg-primary text-on-primary font-body-sm text-body-sm font-semibold">+ New Admission</button>
           <div className="relative">
             <Icon name="search" className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[16px] text-outline" />
             <input

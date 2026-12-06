@@ -1,11 +1,16 @@
 import Icon from '../ui/Icon';
 import InstallButton from '../ui/InstallButton';
 import { currentUser, school } from '../../data/school';
+import { useAuth } from '../../context/AuthContext';
+import { isLive } from '../../lib/api';
 
 const roundIconButton =
   'h-9 w-9 rounded-lg border border-outline-variant/30 bg-surface flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors';
 
 export default function Topbar({ onMenu }: { onMenu: () => void }) {
+  const { user, logout } = useAuth();
+  const shownName = user?.name ?? currentUser.name;
+  const shownRole = isLive && user ? `${user.role} • ${user.campus}` : currentUser.role;
   return (
     <header className="fixed top-0 left-0 lg:left-[260px] right-0 h-[68px] bg-surface-container-lowest border-b border-outline-variant/20 z-30 px-3 sm:px-6 flex items-center justify-between gap-2 shadow-sm">
       <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-0 max-w-3xl">
@@ -67,15 +72,19 @@ export default function Topbar({ onMenu }: { onMenu: () => void }) {
         <div className="hidden sm:block h-6 w-px bg-outline-variant/30" />
         <div className="flex items-center gap-2.5 pl-1 cursor-pointer group">
           <div className="w-8 h-8 rounded-full border border-outline-variant/40 bg-primary-fixed text-primary font-bold flex items-center justify-center text-xs">
-            {currentUser.initials}
+            {shownName.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}
           </div>
           <div className="hidden xl:flex flex-col text-left">
             <span className="font-label-lg text-label-lg text-on-surface leading-snug group-hover:text-primary-container transition-colors">
-              {currentUser.name}
+              {shownName}
             </span>
-            <span className="font-body-sm text-body-sm text-on-surface-variant leading-none">{currentUser.role}</span>
+            <span className="font-body-sm text-body-sm text-on-surface-variant leading-none">{shownRole}</span>
           </div>
-          <Icon name="expand_more" className="text-[18px] text-outline group-hover:text-on-surface transition-colors" />
+          {isLive ? (
+            <button type="button" onClick={logout} aria-label="Sign out" className="text-outline hover:text-on-surface"><Icon name="logout" className="text-[18px]" /></button>
+          ) : (
+            <Icon name="expand_more" className="text-[18px] text-outline group-hover:text-on-surface transition-colors" />
+          )}
         </div>
       </div>
     </header>
