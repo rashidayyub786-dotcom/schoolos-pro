@@ -246,7 +246,13 @@ function cleanStudent_(input, me) {
   return out;
 }
 
+function ensureRows_(sh, lastNeeded) {
+  var max = sh.getMaxRows();
+  if (lastNeeded > max) sh.insertRowsAfter(max, lastNeeded - max + 200);
+}
+
 function writeText_(sh, row, values) {
+  ensureRows_(sh, row);
   var range = sh.getRange(row, 1, 1, values.length);
   range.setNumberFormat('@'); // keep phone numbers and dates as plain text
   range.setValues([values]);
@@ -341,6 +347,7 @@ function bulkAddStudents_(req) {
       return rec;
     });
     var start = sh.getLastRow() + 1;
+    ensureRows_(sh, start + made.length);
     var range = sh.getRange(start, 1, made.length, TABLES.Students.length);
     range.setNumberFormat('@');
     range.setValues(made.map(function (rec) { return TABLES.Students.map(function (k) { return rec[k]; }); }));
