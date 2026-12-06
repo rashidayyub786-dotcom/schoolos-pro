@@ -17,7 +17,7 @@ export default function SchoolLogo() {
   return (
     <img
       alt={`${school.systemName} logo`}
-      className="h-8 w-auto object-contain"
+      className="h-8 w-auto object-contain" style={{ minWidth: 0 }}
       src={school.logoSrc}
       onError={() => setMissing(true)}
     />

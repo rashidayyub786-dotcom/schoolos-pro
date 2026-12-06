@@ -1,4 +1,4 @@
-.lg-root{position:relative;min-height:100vh;overflow:hidden;background:radial-gradient(ellipse at 20% 10%,#14306b 0%,#070d24 55%,#03060f 100%);color:#e8f0ff;display:flex;align-items:center;justify-content:center;padding:16px;perspective:1200px}
+.lg-legacy{position:relative;min-height:100vh;overflow:hidden;background:radial-gradient(ellipse at 20% 10%,#14306b 0%,#070d24 55%,#03060f 100%);color:#e8f0ff;display:flex;align-items:center;justify-content:center;padding:16px;perspective:1200px}
 .lg-canvas{position:absolute;inset:0;width:100%;height:100%}
 .lg-grid{position:absolute;left:-50%;right:-50%;bottom:-30%;height:70%;background-image:linear-gradient(rgba(70,160,255,.35) 1px,transparent 1px),linear-gradient(90deg,rgba(70,160,255,.35) 1px,transparent 1px);background-size:60px 60px;transform:rotateX(72deg);animation:lg-grid 6s linear infinite;mask-image:linear-gradient(to top,#000 10%,transparent 85%);-webkit-mask-image:linear-gradient(to top,#000 10%,transparent 85%)}
 @keyframes lg-grid{to{background-position:0 60px}}
@@ -35,3 +35,43 @@
 .lg-err{color:#ff8aa0;font-size:13px}
 .lg-foot{text-align:center;color:#7f97c4;font-size:12px}
 @media(prefers-reduced-motion:reduce){.lg-cube,.lg-r1,.lg-r2,.lg-card,.lg-grid,.lg-title h2,.lg-card::before{animation:none}}
+
+.lg-site{position:relative;min-height:100vh;overflow-x:hidden;background:radial-gradient(ellipse at 20% 0%,#14306b 0%,#070d24 55%,#03060f 100%);color:#e8f0ff;font-family:'Inter Variable',system-ui,sans-serif}
+.lg-site .lg-canvas{position:fixed;opacity:.9;pointer-events:none}
+.lg-site .lg-grid{position:fixed;pointer-events:none}
+.lg-nav{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;background:rgba(6,12,32,.65);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid rgba(110,190,255,.2)}
+.lg-brand{display:flex;align-items:center;gap:10px;min-width:0}
+.lg-brand-name{font:800 18px 'Plus Jakarta Sans Variable',system-ui,sans-serif;white-space:nowrap}
+.lg-logo-sm{padding:4px 8px;border-radius:10px;display:inline-flex}
+.lg-links{display:none;gap:24px}
+.lg-links a{color:#b6c9ee;text-decoration:none;font-size:14px}
+.lg-links a:hover{color:#4ad8ff}
+@media(min-width:700px){.lg-links{display:flex}}
+.lg-btn-nav{height:40px;padding:0 20px}
+.lg-btn-big{height:52px;padding:0 30px;font-size:16px;margin-top:22px}
+.lg-main{position:relative;z-index:2}
+.lg-herosec{min-height:calc(100vh - 66px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;padding:32px 20px;perspective:1200px}
+@media(min-width:900px){.lg-herosec{flex-direction:row;gap:60px}}
+.lg-site .lg-title{max-width:520px;text-align:center}
+@media(min-width:900px){.lg-site .lg-title{text-align:left}}
+.lg-site .lg-title h1{font:800 clamp(34px,6vw,58px)/1.05 'Plus Jakarta Sans Variable',system-ui,sans-serif;background:linear-gradient(90deg,#7fd0ff,#8affea,#7fd0ff);background-size:200% auto;-webkit-background-clip:text;background-clip:text;color:transparent;animation:lg-shine 5s linear infinite}
+.lg-sub{margin-top:10px;font-weight:700;font-size:18px;color:#cfe3ff}
+.lg-site .lg-title p{color:#9db6dd}
+.lg-section{max-width:1000px;margin:0 auto;padding:56px 20px}
+.lg-h2{font:800 28px 'Plus Jakarta Sans Variable',system-ui,sans-serif;text-align:center;margin-bottom:28px}
+.lg-feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:18px}
+.lg-feat{padding:22px;border-radius:18px;background:rgba(12,22,52,.6);border:1px solid rgba(110,190,255,.28);backdrop-filter:blur(10px);transition:.25s;transform:perspective(700px) rotateX(0)}
+.lg-feat:hover{transform:perspective(700px) rotateX(5deg) translateY(-6px);box-shadow:0 0 34px rgba(60,160,255,.4);border-color:#4ad8ff}
+.lg-feat h3{font-weight:700;font-size:17px;margin:10px 0 6px}
+.lg-feat p{color:#9db6dd;font-size:14px}
+.lg-feat-icon{font-size:34px;color:#4ad8ff;text-shadow:0 0 16px #35a7ff}
+.lg-about{text-align:center;color:#9db6dd}
+.lg-about p{max-width:640px;margin:0 auto}
+.lg-site .lg-foot{padding:24px;border-top:1px solid rgba(110,190,255,.15)}
+.lg-overlay{position:fixed;inset:0;z-index:50;background:rgba(2,5,16,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;animation:lg-fade .25s ease}
+@keyframes lg-fade{from{opacity:0}to{opacity:1}}
+.lg-modal{animation:lg-pop .35s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes lg-pop{from{opacity:0;transform:scale(.88) translateY(20px)}to{opacity:1}}
+.lg-close{position:absolute;top:8px;right:12px;background:none;border:0;color:#9db6dd;font-size:28px;line-height:1;cursor:pointer;z-index:2}
+.lg-close:hover{color:#fff}
+.lg-site .lg-orbit{width:min(78vw,260px);height:min(78vw,260px)}

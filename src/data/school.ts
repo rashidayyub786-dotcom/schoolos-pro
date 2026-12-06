@@ -9,7 +9,7 @@ export const school = {
   location: 'Haripur, Pakistan',
   session: '2026–2027',
   // Put your official logo file here: public/assets/school-logo.png
-  logoSrc: '/assets/school-logo.png',
+  logoSrc: `${import.meta.env.BASE_URL}assets/school-logo.png`,
 };
 
 // Temporary logged-in user. Phase 3 (login) will replace this with the real user.

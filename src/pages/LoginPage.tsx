@@ -5,6 +5,16 @@ import { school } from '../data/school';
 import { isLive } from '../lib/api';
 import './login.css';
 
+const features = [
+  ['groups', 'Students & Parents', 'Admissions, profiles and parent records for every campus.'],
+  ['qr_code_scanner', 'QR Attendance', 'Fast student and staff attendance by QR scan.'],
+  ['payments', 'Fees & Finance', 'Vouchers, collection and clear financial reports.'],
+  ['school', 'Exams & Results', 'Marks, result cards and academic progress.'],
+  ['apartment', 'Multi-Campus', 'Girls, Boys and Montessori under one system.'],
+  ['shield_lock', 'Role-based Security', 'Every user sees only what their role allows.'],
+];
+
+
 // Rotating 3D point-sphere with glowing links, drawn on a canvas.
 function useSphere(ref: React.RefObject<HTMLCanvasElement>) {
   useEffect(() => {
@@ -61,6 +71,7 @@ function useSphere(ref: React.RefObject<HTMLCanvasElement>) {
 
 export default function LoginPage() {
   const { login, changePin, user, mustChangePin } = useAuth();
+  const [open, setOpen] = useState(false);
   const [username, setUsername] = useState('');
   const [pin, setPin] = useState('');
   const [newPin, setNewPin] = useState('');
@@ -69,12 +80,21 @@ export default function LoginPage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useSphere(canvasRef);
 
+  const changing = !!user && mustChangePin;
+  const showModal = open || changing;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !changing && setOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [changing]);
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
     setError('');
     try {
-      if (user && mustChangePin) await changePin(newPin);
+      if (changing) await changePin(newPin);
       else await login(username, pin);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong');
@@ -83,14 +103,26 @@ export default function LoginPage() {
     }
   }
 
-  const changing = !!user && mustChangePin;
   return (
-    <div className="lg-root">
+    <div className="lg-site">
       <canvas ref={canvasRef} className="lg-canvas" />
       <div className="lg-grid" />
-      <div className="lg-scene">
-        <div className="lg-hero" aria-hidden="true">
-          <div className="lg-orbit">
+
+      <header className="lg-nav">
+        <div className="lg-brand">
+          <span className="lg-logo lg-logo-sm"><SchoolLogo /></span>
+          <span className="lg-brand-name">{school.productName}</span>
+        </div>
+        <nav className="lg-links">
+          <a href="#features">Features</a>
+          <a href="#about">About</a>
+        </nav>
+        <button className="lg-btn lg-btn-nav" onClick={() => setOpen(true)}>Sign in</button>
+      </header>
+
+      <main className="lg-main">
+        <section className="lg-herosec">
+          <div className="lg-orbit" aria-hidden="true">
             <div className="lg-ring lg-r1" />
             <div className="lg-ring lg-r2" />
             <div className="lg-cubebox">
@@ -102,30 +134,58 @@ export default function LoginPage() {
             </div>
           </div>
           <div className="lg-title">
-            <h2>{school.productName}</h2>
-            <p>Smart School Management • Multi-Campus • Secure</p>
+            <h1>{school.productName}</h1>
+            <p className="lg-sub">{school.systemName}</p>
+            <p>Smart school management for every campus – students, attendance, fees, exams and more in one secure place.</p>
+            <button className="lg-btn lg-btn-big" onClick={() => setOpen(true)}>Sign in to your school</button>
           </div>
-        </div>
+        </section>
 
-        <form onSubmit={submit} className="lg-card">
-          <div className="lg-logo"><SchoolLogo /></div>
-          <div style={{ textAlign: 'center' }}>
-            <div style={{ fontWeight: 800, fontSize: 18 }}>{school.systemName}</div>
-            <div style={{ color: '#9db6dd', fontSize: 13, marginTop: 2 }}>{changing ? 'Choose your own new PIN (6–12 digits)' : 'Sign in to continue'}</div>
+        <section id="features" className="lg-section">
+          <h2 className="lg-h2">Everything your school needs</h2>
+          <div className="lg-feats">
+            {features.map(([icon, title, text]) => (
+              <div key={title} className="lg-feat">
+                <span className="material-symbols-outlined lg-feat-icon">{icon}</span>
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </div>
+            ))}
           </div>
-          {changing ? (
-            <input className="lg-input" inputMode="numeric" type="password" placeholder="New PIN" value={newPin} onChange={(e) => setNewPin(e.target.value)} />
-          ) : (
-            <>
-              <input className="lg-input" placeholder="User name" autoCapitalize="none" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} />
-              <input className="lg-input" inputMode="numeric" type="password" placeholder="PIN" autoComplete="current-password" value={pin} onChange={(e) => setPin(e.target.value)} />
-            </>
-          )}
-          {error && <div className="lg-err">{error}</div>}
-          <button disabled={busy} className="lg-btn">{busy ? 'Please wait…' : changing ? 'Save PIN' : 'Sign in'}</button>
-          <div className="lg-foot">{isLive ? 'Protected by PIN & role-based access' : 'Demo mode – type any user name and PIN'}</div>
-        </form>
-      </div>
+        </section>
+
+        <section id="about" className="lg-section lg-about">
+          <h2 className="lg-h2">Built for schools</h2>
+          <p>{school.productName} is a school management system made for {school.systemName}, {school.location}. Each school gets its own name, logo and data.</p>
+        </section>
+        <footer className="lg-foot">© {new Date().getFullYear()} {school.systemName}</footer>
+      </main>
+
+      {showModal && (
+        <div className="lg-overlay" onClick={() => !changing && setOpen(false)}>
+          <form onSubmit={submit} onClick={(e) => e.stopPropagation()} className="lg-card lg-modal">
+            {!changing && (
+              <button type="button" className="lg-close" aria-label="Close" onClick={() => setOpen(false)}>×</button>
+            )}
+            <div className="lg-logo"><SchoolLogo /></div>
+            <div style={{ textAlign: 'center' }}>
+              <div style={{ fontWeight: 800, fontSize: 18 }}>{school.systemName}</div>
+              <div style={{ color: '#9db6dd', fontSize: 13, marginTop: 2 }}>{changing ? 'Choose your own new PIN (6–12 digits)' : 'Sign in to continue'}</div>
+            </div>
+            {changing ? (
+              <input className="lg-input" inputMode="numeric" type="password" placeholder="New PIN" value={newPin} onChange={(e) => setNewPin(e.target.value)} autoFocus />
+            ) : (
+              <>
+                <input className="lg-input" placeholder="User name" autoCapitalize="none" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
+                <input className="lg-input" inputMode="numeric" type="password" placeholder="PIN" autoComplete="current-password" value={pin} onChange={(e) => setPin(e.target.value)} />
+              </>
+            )}
+            {error && <div className="lg-err">{error}</div>}
+            <button disabled={busy} className="lg-btn">{busy ? 'Please wait…' : changing ? 'Save PIN' : 'Sign in'}</button>
+            <div className="lg-foot">{isLive ? 'Protected by PIN & role-based access' : 'Demo mode – type any user name and PIN'}</div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
